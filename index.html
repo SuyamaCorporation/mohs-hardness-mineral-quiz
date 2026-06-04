@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>モース硬度 鉱物クイズ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .choice-btn { transition: all 0.2s; }
+  .correct { background: #dcfce7 !important; border-color: #16a34a !important; color: #166534 !important; }
+  .wrong { background: #fee2e2 !important; border-color: #dc2626 !important; color: #991b1b !important; }
+  .tooltip { position: relative; display: inline-block; }
+  .tooltip-text {
+    visibility: hidden; background: #1f2937; color: #fff;
+    text-align: left; border-radius: 8px; padding: 8px 12px; font-size: 12px;
+    position: absolute; z-index: 10; bottom: 125%; left: 50%; transform: translateX(-50%);
+    width: 220px; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+  }
+  .tooltip:hover .tooltip-text, .tooltip:focus .tooltip-text { visibility: visible; opacity: 1; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-stone-50 to-amber-50 min-h-screen flex flex-col items-center justify-center p-4">
+<div class="bg-white rounded-2xl shadow-xl p-6 max-w-md w-full">
+  <h1 class="text-xl font-bold text-center mb-1 text-stone-800">💎 モース硬度 鉱物クイズ</h1>
+  <p class="text-xs text-center text-gray-500 mb-4">10種の代表鉱物で硬度を学ぼう</p>
+
+  <!-- モース硬度表 -->
+  <div class="mb-4">
+    <div class="text-sm font-semibold text-gray-600 mb-2">📊 モース硬度スケール</div>
+    <div class="grid grid-cols-5 gap-1 text-xs" id="hardnessTable"></div>
+  </div>
+
+  <div id="quizSection">
+    <div class="flex justify-between items-center mb-3 text-sm">
+      <div>問 <span id="qnum" class="font-bold text-amber-600">1</span>/10</div>
+      <div>スコア: <span id="score" class="font-bold text-green-600">0</span></div>
+      <div>最高: <span id="highscore" class="font-bold text-blue-600">0</span></div>
+    </div>
+
+    <div class="bg-amber-50 border-2 border-amber-200 rounded-xl p-4 mb-4 text-center">
+      <div id="mineralEmoji" class="text-4xl mb-1"></div>
+      <div id="mineralName" class="text-2xl font-bold text-stone-800 mb-1"></div>
+      <div id="mineralDesc" class="text-sm text-gray-600 mb-1"></div>
+      <div class="tooltip inline-block">
+        <span class="text-xs text-blue-500 underline cursor-help">特徴を見る ℹ</span>
+        <span class="tooltip-text" id="tooltipText"></span>
+      </div>
+    </div>
+
+    <div class="text-sm font-semibold text-gray-600 mb-2">この鉱物の硬度は？</div>
+    <div id="choices" class="grid grid-cols-2 gap-2 mb-4"></div>
+
+    <div id="feedback" class="text-center text-base font-bold mb-3 h-6"></div>
+    <button id="nextBtn" class="hidden w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 rounded-xl transition" onclick="nextQuestion()">次の問題 →</button>
+  </div>
+
+  <div id="resultSection" class="hidden text-center">
+    <div class="text-5xl mb-3">🏆</div>
+    <div class="text-2xl font-bold mb-2 text-stone-800">結果: <span id="finalScore"></span>/10</div>
+    <div id="resultMsg" class="text-base text-gray-600 mb-4"></div>
+    <div class="bg-gray-50 rounded-xl p-3 mb-4 text-sm text-left">
+      <div class="font-semibold mb-2">全問復習:</div>
+      <div id="reviewList" class="space-y-1"></div>
+    </div>
+    <button onclick="startQuiz()" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-6 rounded-xl transition">もう一度</button>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'app-factory-mohs-hardness-mineral-quiz-v1';
+const MINERALS = [
+  {name:'タルク', en:'Talc', hardness:1, emoji:'🪨', desc:'最も軟らかい鉱物', features:'石鹸のようにすべすべ。爪でも傷つく。化粧品・ベビーパウダーの原料。化学式 Mg₃Si₄O₁₀(OH)₂'},
+  {name:'石膏', en:'Gypsum', hardness:2, emoji:'🤍', desc:'爪でかろうじて傷つく', features:'爪（硬度2.5）で傷つく。石膏ボードの原料。水に溶けやすい。化学式 CaSO₄·2H₂O'},
+  {name:'方解石', en:'Calcite', hardness:3, emoji:'🔷', desc:'銅貨で傷つく', features:'三方向に完全な劈開。酸に溶ける（泡立つ）。石灰岩・大理石の主成分。化学式 CaCO₃'},
+  {name:'蛍石', en:'Fluorite', hardness:4, emoji:'💜', desc:'ナイフで簡単に傷つく', features:'紫外線で蛍光を示す（蛍光の語源）。四方向劈開。フッ素の主要鉱石。化学式 CaF₂'},
+  {name:'燐灰石', en:'Apatite', hardness:5, emoji:'🩵', desc:'ナイフでかろうじて傷つく', features:'歯や骨の主成分と同じ化学組成。肥料（リン）の原料。化学式 Ca₅(PO₄)₃(F,Cl,OH)'},
+  {name:'正長石', en:'Orthoclase', hardness:6, emoji:'🌸', desc:'ガラスで傷つく', features:'花崗岩の主要構成鉱物。二方向に良好な劈開。陶磁器の原料。化学式 KAlSi₃O₈'},
+  {name:'水晶', en:'Quartz', hardness:7, emoji:'✨', desc:'ガラスに傷をつける', features:'地殻で最も一般的な鉱物の一つ。圧電効果で電子部品に使用。化学式 SiO₂'},
+  {name:'トパーズ', en:'Topaz', hardness:8, emoji:'💎', desc:'石英より硬い', features:'一方向の完全劈開。黄・青・ピンクなど多彩な色。11月誕生石。化学式 Al₂SiO₄(F,OH)₂'},
+  {name:'コランダム', en:'Corundum', hardness:9, emoji:'🔴', desc:'超高硬度（ルビー・サファイア）', features:'ルビー（赤）とサファイア（その他）はコランダムの変種。研磨剤に使用。化学式 Al₂O₃'},
+  {name:'ダイヤモンド', en:'Diamond', hardness:10, emoji:'💠', desc:'最も硬い天然鉱物', features:'最高硬度。炭素原子の3D共有結合。工業用切断・研磨にも使用。化学式 C'},
+];
+
+let order = [], qIdx = 0, score = 0, answers = [];
+
+function loadHS() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY))?.best || 0; } catch { return 0; } }
+function saveHS(v) { try { const d = JSON.parse(localStorage.getItem(STORAGE_KEY))||{}; d.best=v; localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch {} }
+
+function buildTable() {
+  const el = document.getElementById('hardnessTable');
+  MINERALS.forEach(m => {
+    el.innerHTML += `<div class="bg-amber-50 rounded p-1 text-center border border-amber-200">
+      <div class="text-lg">${m.emoji}</div>
+      <div class="font-bold text-amber-700">${m.hardness}</div>
+      <div class="text-gray-600">${m.name}</div>
+    </div>`;
+  });
+}
+
+function startQuiz() {
+  order = [...MINERALS].sort(() => Math.random()-0.5);
+  qIdx = 0; score = 0; answers = [];
+  document.getElementById('quizSection').classList.remove('hidden');
+  document.getElementById('resultSection').classList.add('hidden');
+  document.getElementById('highscore').textContent = loadHS();
+  showQuestion();
+}
+
+function showQuestion() {
+  const m = order[qIdx];
+  document.getElementById('qnum').textContent = qIdx + 1;
+  document.getElementById('score').textContent = score;
+  document.getElementById('mineralEmoji').textContent = m.emoji;
+  document.getElementById('mineralName').textContent = m.name;
+  document.getElementById('mineralDesc').textContent = m.desc;
+  document.getElementById('tooltipText').textContent = m.features;
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('nextBtn').classList.add('hidden');
+
+  // 4択生成（正解+3つのデコイ）
+  const allH = MINERALS.map(x=>x.hardness);
+  const wrong = allH.filter(h=>h!==m.hardness).sort(()=>Math.random()-0.5).slice(0,3);
+  const choices = [m.hardness, ...wrong].sort((a,b)=>a-b);
+
+  const choicesEl = document.getElementById('choices');
+  choicesEl.innerHTML = '';
+  choices.forEach(h => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn border-2 border-gray-200 rounded-xl py-3 text-center font-bold text-lg text-gray-700 bg-white hover:bg-amber-50 hover:border-amber-300';
+    btn.textContent = `硬度 ${h}`;
+    btn.onclick = () => checkAnswer(h, m.hardness, btn);
+    choicesEl.appendChild(btn);
+  });
+}
+
+function checkAnswer(selected, correct, btn) {
+  document.querySelectorAll('.choice-btn').forEach(b => b.disabled = true);
+  const isCorrect = selected === correct;
+  if (isCorrect) {
+    score++;
+    btn.classList.add('correct');
+    document.getElementById('feedback').textContent = '✓ 正解！';
+    document.getElementById('feedback').className = 'text-center text-base font-bold mb-3 h-6 text-green-600';
+  } else {
+    btn.classList.add('wrong');
+    document.querySelectorAll('.choice-btn').forEach(b => {
+      if (parseInt(b.textContent.replace('硬度 ','')) === correct) b.classList.add('correct');
+    });
+    document.getElementById('feedback').textContent = `✗ 不正解。正解は硬度 ${correct}`;
+    document.getElementById('feedback').className = 'text-center text-base font-bold mb-3 h-6 text-red-600';
+  }
+  answers.push({mineral: order[qIdx].name, correct: isCorrect, hardness: correct});
+  document.getElementById('score').textContent = score;
+  document.getElementById('nextBtn').classList.remove('hidden');
+}
+
+function nextQuestion() {
+  qIdx++;
+  if (qIdx >= 10) { showResult(); return; }
+  showQuestion();
+}
+
+function showResult() {
+  document.getElementById('quizSection').classList.add('hidden');
+  document.getElementById('resultSection').classList.remove('hidden');
+  document.getElementById('finalScore').textContent = score;
+  const msgs = ['もう少し勉強しよう！','まずまずです！','なかなか良い！','すばらしい！','満点！完璧！'];
+  document.getElementById('resultMsg').textContent = msgs[Math.floor(score/2.1)] || msgs[4];
+  const hs = loadHS();
+  if (score > hs) { saveHS(score); document.getElementById('highscore').textContent = score; }
+  const rl = document.getElementById('reviewList');
+  rl.innerHTML = answers.map(a =>
+    `<div class="flex items-center gap-2"><span>${a.correct?'✓':'✗'}</span><span class="${a.correct?'text-green-600':'text-red-600'} font-medium">${a.mineral}</span><span class="text-gray-500">→ 硬度 ${a.hardness}</span></div>`
+  ).join('');
+}
+
+buildTable();
+startQuiz();
+</script>
+</body>
+</html>
